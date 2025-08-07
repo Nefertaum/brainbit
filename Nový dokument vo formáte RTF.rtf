@@ -1,0 +1,477 @@
+{\rtf1\fbidis\ansi\deff0\nouicompat{\fonttbl{\f0\fnil\fcharset0 Calibri;}{\f1\fnil Segoe UI Symbol;}{\f2\fnil\fcharset1 Segoe UI Emoji;}{\f3\fnil Calibri;}{\f4\fnil\fcharset238 Calibri;}{\f5\fnil\fcharset1 Segoe UI Symbol;}{\f6\fnil\fcharset1 Cambria Math;}{\f7\fnil\fcharset1 Segoe UI Symbol;}}
+{\*\generator Riched20 10.0.19041}{\*\mmathPr\mmathFont6\mwrapIndent1440 }\viewkind4\uc1 
+\pard\sa200\sl276\slmult1\f0\fs22\lang27 Hello may I ask ? How to conect brainbit to openvibe software ?\par
+\par
+ChatGPT povedal:\par
+To connect a BrainBit EEG headset to OpenViBE, you'll need to use BrainFlow to access the raw EEG data and then stream it into OpenViBE via Lab Streaming Layer (LSL). Here's a step\f1\_\f0\lang1033 by\f1\_\f0 step guide:\par
+\par
+\f2\u-10178?\u-8736?\f3  \f0 Step 1: Acquire live EEG with BrainFlow\par
+BrainBit devices (including Flex, BrainBit2, Pro, etc.) are supported by BrainFlow, which provides a consistent SDK in C++, Python, Java, etc. BrainBit boards are identified as BoardIds.BRAINBIT_BOARD (ID\u8239?=\u8239?7) \par
+jmladeno.net\par
++9\par
+GitHub\par
++9\par
+docs.openbci.com\par
++9\par
+brainflow-openbci.readthedocs.io\par
+.\par
+\par
+Use the SDK to:\par
+\par
+Scan and connect to your BrainBit over Bluetooth.\par
+\par
+Prepare and start the EEG data stream.\par
+\par
+Receive real-time signal frames (4 or 8 channels depending on model, 250\u8239?Hz) \par
+Reddit\par
+.\par
+\par
+In Python:\par
+\par
+python\par
+Kop\'edrova\f4\'9d\par
+Upravi\'9d\par
+from brainflow.board_shim import BoardShim, BrainFlowInputParams, BoardIds\par
+params = BrainFlowInputParams()\par
+board = BoardShim(BoardIds.BRAINBIT_BOARD.value, params)\par
+board.prepare_session()\par
+board.start_stream()\par
+data = board.get_board_data()\par
+\f5\u-10179?\u-8956?\f3  \f0 Step 2: Stream BrainFlow data over LSL\par
+Use pylsl to push chunks of EEG into a new LSL stream:\par
+\par
+Create an StreamOutlet, matching sample rate and channel count.\par
+\par
+Package data with timestamps aligned to your host clock.\par
+\par
+Send regularly, e.g. time.sleep(1 / 250) per sample block \par
+Reddit\par
+Reddit\par
+.\par
+\par
+This publishes an LSL stream that any client (like OpenViBE) can subscribe to.\par
+\par
+\f2\u-10178?\u-8545?\f0  Step 3: In OpenViBE \f3\endash  Acquire data via LSL\par
+Open OpenViBE Acquisition Server.\par
+\par
+Choose Driver \f6\u8594?\f3  \f0 LabStreamingLayer (LSL).\par
+\par
+In Driver Properties, pick your BrainFlow stream name as the \f3\ldblquote\f0 Signal stream\f3\rdblquote\f0 .\par
+\par
+Click Connect, then Play \par
+Reddit\par
++13\par
+glasp.co\par
++13\par
+GitHub\par
++13\par
+docs.openbci.com\par
++1\par
+.\par
+\par
+Launch OpenViBE Designer:\par
+\par
+Use an \f3\ldblquote\f0 Acquisition client\f3\rdblquote  \f0 to subscribe to the data.\par
+\par
+Connect it to visualization, recording, preprocessing, or classification boxes as needed.\par
+\par
+\f7\u9989?\f3  \f0 Summary of Workflow\par
+Step\tab Action\par
+1\tab Use BrainFlow to connect to BrainBit and receive live EEG\par
+2\tab Stream this data over LSL using pylsl\par
+3\tab In OpenViBE Acquisition Server, select LSL driver and pick the stream\par
+4\tab In Designer, connect the acquisition client block to your pipeline\par
+\par
+\f5\u-10179?\u-9044?\f3  \f0 Notes and Community Insights\par
+There\f3\rquote\f0 s no native OpenViBE driver for BrainBit yet, so LSL bridging is the reliable method \par
+Reddit\par
++8\par
+GitHub\par
++8\par
+docs.openbci.com\par
++8\par
+Reddit\par
++1\par
+docs.openbci.com\par
++1\par
+.\par
+\par
+Users streaming other EEG devices (like EmotiBit) through BrainFlow and pylsl have done this successfully and recommend it for low-latency timestamped data \par
+Reddit\par
++9\par
+Reddit\par
++9\par
+Reddit\par
++9\par
+.\par
+\par
+Although timing accuracy depends on BrainFlow and LSL integration, this approach is standard and widely used. BrainBit-specific timing optimizations are still evolving.\par
+\par
+\f2\u-10178?\u-8726?\f3  \f0 Example Python outline\par
+python\par
+Kop\'edrova\f4\'9d\par
+Upravi\'9d\par
+from brainflow.board_shim import BoardShim, BrainFlowInputParams, BoardIds\par
+from pylsl import StreamInfo, StreamOutlet\par
+import numpy as np\par
+import time\par
+\par
+params = BrainFlowInputParams()\par
+board = BoardShim(BoardIds.BRAINBIT_BOARD.value, params)\par
+board.prepare_session()\par
+board.start_stream()\par
+\par
+info = StreamInfo('BrainBitEEG', 'EEG', chans=4, sfreq=250, dtype='float32')\par
+outlet = StreamOutlet(info)\par
+\par
+try:\par
+    while True:\par
+        data = board.get_current_board_data(250)\par
+        data = data[:4, :].T.astype(np.float32)\par
+        for sample in data:\par
+            outlet.push_sample(list(sample))\par
+        time.sleep(1)  # adjust to match rate\par
+finally:\par
+    board.stop_stream()\par
+    board.release_session()\par
+\f2\u9881?\u-497?\f3  \f0 Troubleshooting Tips\par
+Confirm your BrainBit model: models like Flex4, Pro, etc., all work the same way but may have different channel counts\f3\emdash configure accordingly \par
+sdk.brainbit.com\par
++1\par
+.\par
+\par
+Stream naming: When you push via pylsl, choose a unique stream name and ensure OpenViBE sees it.\par
+\par
+Timestamp synchronization: LSL handles alignment, but make sure your system clock is stable and the block size matches your sample chunks.\par
+\par
+OpenViBE version: Use the latest (e.g. v1.3.0) for better LSL compatibility \par
+Reddit\par
+.\par
+\par
+Once it\rquote s configured, you can design your own real\f1\_\f0 time BCI scenarios: visual feedback, motor imagery, P300 spellers, gamified training, neurofeedback, and more. OpenViBE\f3\rquote\f0 s demo XMLs are a great starting point.\par
+\par
+Would you like help writing a full sample script or building a pipeline in OpenViBE Designer? Just let me know \f5\u-10179?\u-8694?\f0\par
+\par
+\par
+\par
+\par
+\par
+\par
+Zdroje\par
+Tvoje slov\'e1:\par
+is it possible to use javascript or node.js?\par
+\par
+ChatGPT povedal:\par
+Yes, it is possible to use JavaScript / Node.js to connect BrainBit with OpenViBE, but you\f3\rquote\f0 ll need to work through some layers, since:\par
+\par
+\f2\u9888?\u-497?\f3  \f0 Key Points:\par
+BrainBit's SDK does not natively support Node.js, but you can work with BrainFlow, which offers Node.js bindings.\par
+\par
+OpenViBE cannot consume data directly from Node.js, but it can receive EEG data via LSL (Lab Streaming Layer).\par
+\par
+So, you need to:\par
+\f7\u9989?\f3  \f0 Use Node.js + BrainFlow to connect to BrainBit \f6\u8594?\f0\par
+\f7\u9989?\f3  \f0 Stream data using LSL \f6\u8594?\f0\par
+\f7\u9989?\f3  \f0 OpenViBE reads the stream.\par
+\par
+\f7\u9989?\f3  \f0 Step-by-Step Guide (Node.js Version)\par
+1. \f2\u-10178?\u-8736?\f3  \f0 Install BrainFlow for Node.js\par
+bash\par
+Kop\'edrova\f4\'9d\par
+Upravi\'9d\par
+npm install brainflow\par
+\f5\u-10179?\u-8986?\f3  \f0 Official: https://www.npmjs.com/package/brainflow\par
+\par
+\f7\u9888?\f3  \f0 You\f3\rquote\f0 ll need to install the native dependencies as well. See: https://brainflow.readthedocs.io/en/stable/installation.html\par
+\par
+2. \f5\u-10179?\u-8948?\f3  \f0 Connect to BrainBit in Node.js\par
+Example (simplified):\par
+\par
+js\par
+Kop\'edrova\f4\'9d\par
+Upravi\'9d\par
+const brainflow = require('brainflow');\par
+\par
+const params = new brainflow.BrainFlowInputParams();\par
+const boardId = brainflow.BoardIds.BRAINBIT_BOARD;\par
+const boardShim = new brainflow.BoardShim(boardId, params);\par
+\par
+async function run() \{\par
+  await boardShim.prepareSession();\par
+  await boardShim.startStream();\par
+\par
+  setInterval(async () => \{\par
+    const data = await boardShim.getCurrentBoardData(50); // 50 samples\par
+    console.log(data);\par
+    // --> next: stream this via LSL\par
+  \}, 200);\par
+\}\par
+\par
+run();\par
+3. \f5\u-10179?\u-8991?\f3  \f0 Stream EEG Data via LSL\par
+Unfortunately, LSL does not have official Node.js bindings. You'll need to:\par
+\par
+\f7\u9989?\f3  \f0 Option 1: Use Python as a bridge\par
+Use Node.js to write data to a local WebSocket or file, and have a small Python script read it and push via LSL.\par
+\par
+\f7\u9989?\f3  \f0 Option 2: Use Node.js with child process\par
+You can use Node.js to spawn a Python process that handles LSL.\par
+\par
+\f7\u9989?\f3  \f0 Option 3: Use FFI to call the C++ LSL library (\f7\u9888?\f3  \f0 advanced)\par
+4. \f2\u-10178?\u-8736?\f3  \f0 OpenViBE Setup\par
+Once LSL stream is active (via Python bridge or C++), OpenViBE can receive it through:\par
+\par
+Acquisition Server \f6\u8594?\f3  \f0 Driver: LabStreamingLayer\par
+\par
+Designer \f6\u8594?\f3  \f0 Acquisition client \f6\u8594?\f3  \f0 Your processing chain\par
+\par
+\f2\u-10179?\u-8480?\u-497?\f3  \f0 Alternative: Use Python directly (recommended)\par
+If you're not tightly bound to Node.js, Python is much easier, as both BrainFlow and LSL are natively supported and production-ready.\par
+\par
+\f5\u-10179?\u-8959?\f3  \f0 Summary\par
+Step\tab Tech\tab Status\par
+Connect BrainBit\tab Node.js + BrainFlow\tab\f7\u9989?\f3  \f0 Native Support\par
+Stream EEG data\tab Node.js \f6\u8594?\f3  \f0 LSL\tab\f7\u9888?\f3  \f0 Needs workaround\par
+OpenViBE reads EEG\tab LSL\tab\f7\u9989?\f3  \f0 Native Support\par
+\par
+\f5\u-10179?\u-8956?\f3  \f0 Want a working setup?\par
+I can:\par
+\par
+Provide a complete Node.js + Python bridge solution\par
+\par
+Help you build a real-time dashboard in JS\par
+\par
+Or switch everything to Python for smoother OpenViBE integration\par
+\par
+Let me know which route you'd prefer.\par
+\par
+\par
+\par
+Tvoje slov\'e1:\par
+build a real-time dashboard in JS would be great\par
+\par
+ChatGPT povedal:\par
+Great choice! A real-time EEG dashboard in JavaScript is a powerful way to visualize BrainBit data.\par
+\par
+Since BrainBit doesn't natively support JS, here's the overall architecture we'll use:\par
+\par
+\f7\u9989?\f3  \f0 Architecture Overview\par
+css\par
+Kop\'edrova\f4\'9d\par
+Upravi\'9d\par
+[BrainBit EEG] \f6\u8594?\f3  \f0 [Node.js + BrainFlow SDK] \f6\u8594?\f3  \f0 [WebSocket Server] \f6\u8594?\f3  \f0 [Browser Dashboard (HTML/JS)]\par
+We\f3\rquote\f0 ll break this into 3 parts:\par
+\par
+Node.js server to:\par
+\par
+Connect to BrainBit using BrainFlow\par
+\par
+Stream EEG data via WebSocket\par
+\par
+WebSocket Client in the browser to:\par
+\par
+Receive real-time EEG data\par
+\par
+Plot using a chart library like Chart.js or Plotly.js\par
+\par
+Dashboard UI in HTML + JavaScript\par
+\par
+\f2\u-10178?\u-8736?\f3  \f0 Step 1: Node.js Server (WebSocket + BrainBit via BrainFlow)\par
+1. Install dependencies:\par
+bash\par
+Kop\'edrova\f4\'9d\par
+Upravi\'9d\par
+npm init -y\par
+npm install brainflow ws\par
+2. server.js\par
+js\par
+Kop\f0\'edrova\f4\'9d\par
+Upravi\'9d\par
+const brainflow = require('brainflow');\par
+const WebSocket = require('ws');\par
+\par
+const wss = new WebSocket.Server(\{ port: 8080 \});\par
+console.log('WebSocket server running on ws://localhost:8080');\par
+\par
+const params = new brainflow.BrainFlowInputParams();\par
+const boardId = brainflow.BoardIds.BRAINBIT_BOARD;\par
+const board = new brainflow.BoardShim(boardId, params);\par
+\par
+(async () => \{\par
+  await board.prepareSession();\par
+  await board.startStream();\par
+\par
+  setInterval(async () => \{\par
+    const data = await board.getCurrentBoardData(20); // 20 recent samples\par
+    const eeg = data.slice(0, 4); // First 4 channels\par
+    const payload = eeg.map((ch) => ch[ch.length - 1]); // Latest sample per channel\par
+\par
+    // Send to all connected clients\par
+    wss.clients.forEach((client) => \{\par
+      if (client.readyState === WebSocket.OPEN) \{\par
+        client.send(JSON.stringify(payload));\par
+      \}\par
+    \});\par
+  \}, 50);\par
+\})();\par
+\f7\u9888?\f3  \f0 Ensure BrainBit is discoverable via Bluetooth and the SDK is correctly installed.\par
+\par
+\f5\u-10179?\u-9014?\f3  \f0 Step 2: Dashboard (HTML + JS)\par
+index.html\par
+html\par
+Kop\'edrova\f4\'9d\par
+Upravi\'9d\par
+<!DOCTYPE html>\par
+<html lang="en">\par
+<head>\par
+  <meta charset="UTF-8">\par
+  <title>EEG Dashboard</title>\par
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>\par
+  <style>\par
+    canvas \{ max-width: 800px; margin: auto; display: block; \}\par
+    body \{ font-family: sans-serif; text-align: center; padding: 20px; \}\par
+  </style>\par
+</head>\par
+<body>\par
+  <h1>BrainBit Real-Time EEG Dashboard</h1>\par
+  <canvas id="eegChart"></canvas>\par
+\par
+  <script>\par
+    const labels = Array(100).fill('');\par
+    const datasets = ['Ch1', 'Ch2', 'Ch3', 'Ch4'].map((label, i) => (\{\par
+      label,\par
+      data: Array(100).fill(0),\par
+      borderColor: `hsl($\{i * 90\}, 70%, 50%)`,\par
+      fill: false,\par
+      tension: 0.2\par
+    \}));\par
+\par
+    const ctx = document.getElementById('eegChart').getContext('2d');\par
+    const eegChart = new Chart(ctx, \{\par
+      type: 'line',\par
+      data: \{ labels, datasets \},\par
+      options: \{\par
+        animation: false,\par
+        scales: \{\par
+          y: \{ min: -100, max: 100 \}\par
+        \}\par
+      \}\par
+    \});\par
+\par
+    const ws = new WebSocket('ws://localhost:8080');\par
+\par
+    ws.onmessage = (event) => \{\par
+      const sample = JSON.parse(event.data);\par
+      sample.forEach((val, idx) => \{\par
+        const chData = eegChart.data.datasets[idx].data;\par
+        chData.push(val);\par
+        if (chData.length > 100) chData.shift();\par
+      \});\par
+      eegChart.update();\par
+    \};\par
+  </script>\par
+</body>\par
+</html>\par
+\f2\u9654?\u-497?\f3  \f0 How to Run It\par
+Start your Node.js server:\par
+\par
+bash\par
+Kop\'edrova\f4\'9d\par
+Upravi\'9d\par
+node server.js\par
+Open index.html in a browser (locally or via a local HTTP server).\par
+\par
+You should see real-time EEG line plots for 4 channels updating live!\par
+\par
+\f5\u-10179?\u-8480?\f3  \f0 Optional Enhancements\par
+Add a filter (bandpass or notch) on the Node.js side\par
+\par
+Add power band calculations (alpha, beta) and display them\par
+\par
+Use socket.io for easier event-based communication\par
+\par
+Add pause/start controls in the UI\par
+\par
+Integrate with Three.js for 3D EEG head maps (for fun!)\par
+\par
+Would you like me to bundle this into a downloadable zip or GitHub template? Or help you add a feature like recording EEG to a CSV or analyzing alpha waves?\par
+\par
+\par
+\par
+Tvoje slov\'e1:\par
+is it possible to use npm commands with git bash in windows ?\par
+\par
+ChatGPT povedal:\par
+Yes, absolutely! \f7\u9989?\f3  \f0 You can use npm commands in Git Bash on Windows, and it's a common setup for many developers.\par
+\par
+\f2\u-10178?\u-8726?\f3  \f0 What You Need\par
+To make it work, make sure the following are properly installed:\par
+\par
+1. \f7\u9989?\f3  \f0 Node.js Installed\par
+Install Node.js from the official website\par
+\par
+During setup, ensure the checkbox \f3\ldblquote\f0 Add to PATH\f3\rdblquote  \f0 is enabled\par
+\par
+2. \f7\u9989?\f3  \f0 Git Bash Installed\par
+You can get Git Bash by installing Git for Windows\par
+\par
+\f2\u-10178?\u-8726?\f3  \f0 Check Everything Works\par
+Open Git Bash and run:\par
+\par
+bash\par
+Kop\'edrova\f4\'9d\par
+Upravi\'9d\par
+node -v\par
+npm -v\par
+You should see the version numbers printed. Example:\par
+\par
+Kop\f0\'edrova\f4\'9d\par
+Upravi\'9d\par
+v20.12.2\par
+10.5.0\par
+If you get an error like command not found, it means the Node.js bin folder is not in your PATH.\par
+\par
+\f5\u-10179?\u-8480?\f3  \f0 If npm Doesn't Work in Git Bash\par
+Here\f3\rquote\f0 s how to fix it:\par
+\par
+\f7\u9989?\f3  \f0 Step 1: Find where Node is installed\par
+It's usually something like:\par
+\par
+makefile\par
+Kop\'edrova\f4\'9d\par
+Upravi\'9d\par
+C:\\Program Files\\nodejs\\\par
+\f7\u9989?\f3  \f0 Step 2: Add to PATH\par
+In Git Bash, you can manually add it temporarily:\par
+\par
+bash\par
+Kop\'edrova\f4\'9d\par
+Upravi\'9d\par
+export PATH=$PATH:/c/Program\\ Files/nodejs/\par
+To make it permanent:\par
+\par
+Open Windows Environment Variables\par
+\par
+Edit the System PATH\par
+\par
+Add:\par
+C:\\Program Files\\nodejs\\\par
+\par
+Restart Git Bash after this.\par
+\par
+\f7\u9888?\f3  \f0 Gotchas\par
+If you installed Node via tools like nvm-windows, you may need to open Git Bash with elevated permissions or add symlinks manually.\par
+\par
+You might run into issues with line endings (\\r\\n vs \\n) or scripts that assume Unix-like shells. You can usually fix this by editing scripts or using winpty (for things like npm start in some terminal apps).\par
+\par
+\f7\u9989?\f3  \f0 Summary\par
+Feature\tab Works in Git Bash?\par
+npm install\tab\f7\u9989?\f3  \f0 Yes\par
+npm run start\tab\f7\u9989?\f3  \f0 Yes\par
+npm init\tab\f7\u9989?\f3  \f0 Yes\par
+Node REPL (node)\tab\f7\u9989?\f3  \f0 Yes\par
+Run local servers\tab\f7\u9989?\f3  \f0 Yes\par
+\par
+So yes, you're good to go! \f5\u-10179?\u-8576?\f3  \f0 Let me know if you'd like a demo of running the real-time EEG dashboard using Git Bash specifically.\lang27\par
+}
+ 

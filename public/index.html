@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>BrainBit EEG Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    canvas { max-width: 90vw; max-height: 50vh; }
+  </style>
+</head>
+<body>
+  <h1>🧠 BrainBit EEG Dashboard</h1>
+  <canvas id="eegChart"></canvas>
+
+  <script>
+    const ws = new WebSocket('ws://' + location.host);
+
+    const ctx = document.getElementById('eegChart').getContext('2d');
+    const datasets = Array(4).fill().map((_, i) => ({
+      label: 'EEG Channel ' + (i + 1),
+      data: [],
+      borderColor: `hsl(${i * 90}, 70%, 50%)`,
+      fill: false
+    }));
+
+    const chart = new Chart(ctx, {
+      type: 'line',
+      data: { labels: [], datasets },
+      options: {
+        animation: false,
+        responsive: true,
+        scales: {
+          x: { display: false },
+          y: { beginAtZero: true }
+        }
+      }
+    });
+
+    ws.onmessage = (msg) => {
+      const payload = JSON.parse(msg.data);
+      const eegData = payload.data;
+
+      eegData.forEach((channelData, idx) => {
+        datasets[idx].data.push(...channelData.slice(-1));
+        if (datasets[idx].data.length > 200) {
+          datasets[idx].data = datasets[idx].data.slice(-200);
+        }
+      });
+
+      chart.data.labels.push('');
+      if (chart.data.labels.length > 200) {
+        chart.data.labels = chart.data.labels.slice(-200);
+      }
+
+      chart.update();
+    };
+  </script>
+</body>
+</html>
